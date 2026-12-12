@@ -1,0 +1,9 @@
+# The Worker serves the repo root as static assets ("assets.directory": ".").
+# Keep the test harness and its dependencies out of the deployed site.
+node_modules
+e2e
+playwright.config.js
+package.json
+package-lock.json
+test-results
+playwright-report

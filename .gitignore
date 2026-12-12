@@ -4,3 +4,8 @@
 !.dev.vars.example
 .env*
 !.env.example
+
+# Node / Playwright
+node_modules/
+test-results/
+playwright-report/
