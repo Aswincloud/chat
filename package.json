@@ -1,0 +1,14 @@
+{
+  "name": "chat-e2e",
+  "private": true,
+  "description": "E2E smoke tests for chat.aswincloud.com (served locally with wrangler dev)",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "~1.65.2",
+    "wrangler": "^4.171.1"
+  }
+}
