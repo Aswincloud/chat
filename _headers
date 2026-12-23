@@ -1,0 +1,17 @@
+# Response headers for the static assets (read by Workers Static Assets;
+# this file itself is never served).
+#
+# The CSP deliberately has no script-src/default-src: Cloudflare injects its
+# own inline scripts (Web Analytics, JS detections) at the edge, and a static
+# header cannot carry a nonce for them. It locks down everything this page
+# has a say in: who may frame it, what it may frame, <base>, forms, plugins.
+#
+# frame-ancestors allows aswincloud.com sites only, so other sites cannot
+# embed the chat (clickjacking / look-alike pages). There is no
+# X-Frame-Options on purpose: it cannot express "own sites only".
+/*
+  Content-Security-Policy: frame-src https://support.aswincloud.com; frame-ancestors 'self' https://aswincloud.com https://*.aswincloud.com; base-uri 'none'; form-action 'none'; object-src 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self "https://support.aswincloud.com"), microphone=(self "https://support.aswincloud.com"), clipboard-write=(self "https://support.aswincloud.com"), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
