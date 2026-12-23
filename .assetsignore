@@ -1,9 +1,11 @@
 # The Worker serves the repo root as static assets ("assets.directory": ".").
-# Keep the test harness and its dependencies out of the deployed site.
-node_modules
-e2e
-playwright.config.js
-package.json
-package-lock.json
-test-results
-playwright-report
+# This is an ALLOWLIST: everything at the top level is ignored, then the
+# files that make up the site are opted back in. Anything new (docs, config,
+# tooling, .git, .github, ...) stays private unless it is listed here.
+#
+# When you add a file the site needs, add a `!/name` line for it, and add it
+# to the list in e2e/smoke.spec.js.
+/*
+!/index.html
+!/chat.js
+!/404.html
