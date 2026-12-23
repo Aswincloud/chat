@@ -23,13 +23,19 @@ The Worker serves the repo root, so `.assetsignore` is an **allowlist**:
 everything is private unless it is listed there. If you add a file the site
 needs, add it to `.assetsignore` (and to the "what the server exposes" tests).
 
-### Returning visitors
+### Standing in for the Chatwoot SDK
 
 The widget is iframed directly rather than through Chatwoot's SDK, so
-`chat.js` does the one job of the SDK this page needs: it stores the
-conversation token the widget announces (in `localStorage`, key
-`cw_conversation`) and passes it back on the next visit. Without it every
-page load would start a new, empty conversation.
+`chat.js` does the two jobs of the SDK this page needs:
+
+- **Start-up handshake.** Inside an iframe the widget announces `loaded` and
+  then waits for a `config-set` message from its embedder before it loads the
+  visitor's earlier messages and the agents' availability. `chat.js` sends it
+  (and `toggle-open`, since the chat is always open here).
+- **Returning visitors.** It stores the conversation token the widget
+  announces (in `localStorage`, key `cw_conversation`) and passes it back on
+  the next visit. Without it every page load would start a new, empty
+  conversation.
 
 ## Development
 

@@ -6,6 +6,8 @@
  * visitor between visits. This page iframes the widget directly, so it does
  * the small part of that job it needs:
  *
+ *  - complete the widget's start-up handshake, without which it never loads
+ *    the visitor's earlier messages or the agents' availability;
  *  - remember the visitor's conversation token and hand it back on the next
  *    visit, so reloading the page does not start a brand-new conversation;
  *  - show a loading indicator until the widget is up, and a "Reload" prompt
@@ -66,6 +68,30 @@
     if (trouble) trouble.hidden = true;
   }
 
+  function sendToWidget(event, data) {
+    var payload = Object.assign({ event: event }, data);
+    frame.contentWindow.postMessage(MESSAGE_PREFIX + JSON.stringify(payload), widgetUrl.origin);
+  }
+
+  // Inside an iframe the widget waits for its embedder before it finishes
+  // starting up: only after "config-set" does it load the visitor's earlier
+  // messages and the agents' availability. Chatwoot's SDK normally sends
+  // this; here the page has to.
+  function configureWidget() {
+    sendToWidget('config-set', {
+      position: 'right',
+      // Not `true`: that makes the widget show a "close" button, and there
+      // is nothing to close on a page that is only the chat.
+      hideMessageBubble: false,
+      showPopoutButton: false,
+      showUnreadMessagesDialog: false,
+      widgetStyle: 'standard',
+      darkMode: 'light',
+    });
+    // The widget is the whole page, so it is always "open".
+    sendToWidget('toggle-open', { isOpen: true });
+  }
+
   function setUnread(count) {
     var n = Number(count);
     document.title = n > 0 ? '(' + (n > 99 ? '99+' : Math.floor(n)) + ') ' + baseTitle : baseTitle;
@@ -86,6 +112,7 @@
     switch (message.event) {
       case 'loaded':
         if (message.config) saveToken(message.config.authToken);
+        configureWidget();
         widgetIsUp();
         break;
       case 'setAuthCookie':

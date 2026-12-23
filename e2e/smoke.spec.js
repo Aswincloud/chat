@@ -17,7 +17,10 @@ const TOKEN_2 = 'test-header.test-payload.second-signature';
 
 // What the stubbed widget document does once it has loaded. The real widget
 // announces itself to its parent with a "chatwoot-widget:"-prefixed message.
+// It also records what the page sends back, as window.received.
 const widgetStub = (messages) => `<!doctype html><title>stub</title><script>
+  window.received = [];
+  addEventListener('message', (e) => { if (e.source === parent) window.received.push(e.data); });
   for (const m of ${JSON.stringify(messages)}) parent.postMessage('chatwoot-widget:' + JSON.stringify(m), '*');
 </script>`;
 const loaded = (authToken = TOKEN) => ({ event: 'loaded', config: { authToken } });
@@ -128,6 +131,22 @@ test.describe('loading state', () => {
       await expect(page.locator('#trouble')).toBeHidden();
     });
   });
+});
+
+test('the page completes the widget start-up handshake', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+  const widget = page.frames().find((f) => f.url().startsWith(`${WIDGET_ORIGIN}/widget`));
+  expect(widget).toBeTruthy();
+
+  // Without "config-set" the real widget never loads earlier messages.
+  await expect.poll(() => widget.evaluate(() => window.received.length)).toBe(2);
+  const received = (await widget.evaluate(() => window.received)).map((data) => {
+    expect(data.startsWith('chatwoot-widget:')).toBe(true);
+    return JSON.parse(data.slice('chatwoot-widget:'.length));
+  });
+  expect(received[0]).toMatchObject({ event: 'config-set', hideMessageBubble: false, showPopoutButton: false });
+  expect(received[1]).toEqual({ event: 'toggle-open', isOpen: true });
 });
 
 test.describe('returning visitors', () => {
