@@ -92,10 +92,29 @@
     sendToWidget('toggle-open', { isOpen: true });
   }
 
-  function setUnread(count) {
-    var n = Number(count);
-    document.title = n > 0 ? '(' + (n > 99 ? '99+' : Math.floor(n)) + ') ' + baseTitle : baseTitle;
+  // Tab-title badge, e.g. "(2) AswinCloud Support". Two sources:
+  //  - the widget's own unread count (replies not yet opened), and
+  //  - replies that arrived while this tab was in the background. The widget
+  //    marks those as read straight away when the conversation is on screen,
+  //    so without this the visitor waiting in another tab would see nothing.
+  var widgetUnread = 0;
+  var missedWhileHidden = 0;
+
+  function updateTitle() {
+    var n = Math.max(widgetUnread, document.hidden ? missedWhileHidden : 0);
+    document.title = n > 0 ? '(' + (n > 99 ? '99+' : n) + ') ' + baseTitle : baseTitle;
   }
+
+  function setUnread(count) {
+    var n = Math.floor(Number(count));
+    widgetUnread = n > 0 ? n : 0;
+    updateTitle();
+  }
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) missedWhileHidden = 0;
+    updateTitle();
+  });
 
   window.addEventListener('message', function (e) {
     if (e.origin !== widgetUrl.origin || e.source !== frame.contentWindow) return;
@@ -120,6 +139,13 @@
         break;
       case 'handleNotificationDot':
         setUnread(message.unreadMessageCount);
+        break;
+      case 'playAudio':
+        // Sent once for every reply from an agent.
+        if (document.hidden) {
+          missedWhileHidden += 1;
+          updateTitle();
+        }
         break;
       default:
         break;

@@ -216,6 +216,35 @@ test.describe('unread messages', () => {
   });
 });
 
+test.describe('replies while the tab is in the background', () => {
+  const widgetFrame = (page) => page.frames().find((f) => f.url().startsWith(`${WIDGET_ORIGIN}/widget`));
+  // What the widget posts for every reply from an agent.
+  const agentReplies = (page) =>
+    widgetFrame(page).evaluate(() => parent.postMessage('chatwoot-widget:' + JSON.stringify({ event: 'playAudio' }), '*'));
+  const setHidden = (page, hidden) =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+
+  test('are counted in the tab title until the visitor comes back', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+
+    // Visible tab: the visitor is looking at the chat, nothing to flag.
+    await agentReplies(page);
+    await expect(page).toHaveTitle('AswinCloud Support');
+
+    await setHidden(page, true);
+    await agentReplies(page);
+    await agentReplies(page);
+    await expect(page).toHaveTitle('(2) AswinCloud Support');
+
+    await setHidden(page, false);
+    await expect(page).toHaveTitle('AswinCloud Support');
+  });
+});
+
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
