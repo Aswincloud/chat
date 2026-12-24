@@ -11,6 +11,7 @@
 
     <link rel="canonical" href="https://chat.aswincloud.com/" />
     <link rel="icon" type="image/svg+xml" href="https://www.aswincloud.com/favicon.svg" />
+    <link rel="preconnect" href="https://support.aswincloud.com" />
 
     <style>
       html,
@@ -19,21 +20,147 @@
         margin: 0;
         padding: 0;
         background: #1f2937;
+        color: #f3f4f6;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         overflow: hidden;
       }
-      iframe {
+      #chat,
+      noscript iframe {
+        position: relative;
         display: block;
         width: 100%;
         height: 100%;
         border: 0;
       }
+      /* Hidden until the widget has something to show, so visitors see the
+         loading indicator instead of a blank frame. */
+      #chat {
+        opacity: 0;
+        transition: opacity 0.2s ease-in;
+      }
+      #chat.is-ready {
+        opacity: 1;
+      }
+
+      /* Loading indicator: sits behind the iframe. */
+      #status {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1rem;
+        padding: 1.5rem;
+        text-align: center;
+      }
+      #status[hidden] {
+        display: none;
+      }
+      #status p {
+        margin: 0;
+        font-size: 1rem;
+      }
+      .spinner {
+        width: 2.25rem;
+        height: 2.25rem;
+        border: 3px solid rgba(243, 244, 246, 0.25);
+        border-top-color: #f3f4f6;
+        border-radius: 50%;
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .spinner {
+          animation-duration: 3s;
+        }
+        #chat {
+          transition: none;
+        }
+      }
+
+      /* Shown on top of the iframe if the widget never reports in. */
+      #trouble {
+        position: absolute;
+        z-index: 1;
+        top: max(0.75rem, env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%);
+        box-sizing: border-box;
+        width: max-content;
+        max-width: calc(100% - 1.5rem);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem 0.75rem;
+        padding: 0.75rem 1rem;
+        border: 1px solid #4b5563;
+        border-radius: 0.75rem;
+        background: #111827;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+        font-size: 0.9375rem;
+        line-height: 1.4;
+      }
+      #trouble[hidden] {
+        display: none;
+      }
+      #trouble p {
+        margin: 0;
+      }
+      #trouble button {
+        font: inherit;
+        font-weight: 600;
+        padding: 0.4rem 0.9rem;
+        border: 0;
+        border-radius: 0.5rem;
+        background: #f3f4f6;
+        color: #111827;
+        cursor: pointer;
+      }
+      #trouble button.quiet {
+        background: transparent;
+        color: #f3f4f6;
+        text-decoration: underline;
+        padding-inline: 0.25rem;
+      }
+      #trouble button:focus-visible {
+        outline: 2px solid #38bdf8;
+        outline-offset: 2px;
+      }
     </style>
   </head>
   <body>
+    <div id="status" role="status">
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Loading chat…</p>
+    </div>
+
+    <!-- chat.js sets the src (adding the visitor's saved conversation, if any). -->
     <iframe
-      src="https://support.aswincloud.com/widget?website_token=A2f18JGY7uLahTifqxi74Ncd"
+      id="chat"
+      data-src="https://support.aswincloud.com/widget?website_token=A2f18JGY7uLahTifqxi74Ncd"
       title="Chat with AswinCloud Support"
       allow="microphone; camera; clipboard-write"
     ></iframe>
+    <noscript>
+      <iframe
+        src="https://support.aswincloud.com/widget?website_token=A2f18JGY7uLahTifqxi74Ncd"
+        title="Chat with AswinCloud Support"
+        allow="microphone; camera; clipboard-write"
+      ></iframe>
+    </noscript>
+
+    <div id="trouble" role="alert" hidden>
+      <p>The chat is taking longer than usual to load.</p>
+      <button type="button" id="trouble-reload">Reload</button>
+      <button type="button" id="trouble-dismiss" class="quiet">Dismiss</button>
+    </div>
+
+    <script src="/chat.js"></script>
   </body>
 </html>
