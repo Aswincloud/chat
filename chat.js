@@ -10,8 +10,11 @@
  *    the visitor's earlier messages or the agents' availability;
  *  - remember the visitor's conversation token and hand it back on the next
  *    visit, so reloading the page does not start a brand-new conversation;
+ *  - tell the widget which page the visitor is on, so agents see where a
+ *    conversation was started and URL-based campaigns can run;
  *  - show a loading indicator until the widget is up, and a "Reload" prompt
- *    if it never reports in;
+ *    if it never reports in (trying again by itself when a dropped
+ *    connection comes back);
  *  - show the unread message count in the tab title.
  *
  * Messages are only accepted from the widget's own origin and frame.
@@ -26,6 +29,7 @@
   var frame = document.getElementById('chat');
   var status = document.getElementById('status');
   var trouble = document.getElementById('trouble');
+  var troubleText = document.getElementById('trouble-text');
   if (!frame || !frame.dataset.src) return;
 
   var widgetUrl = new URL(frame.dataset.src);
@@ -86,7 +90,17 @@
       showPopoutButton: false,
       showUnreadMessagesDialog: false,
       widgetStyle: 'standard',
-      darkMode: 'light',
+      // Follow the visitor's light/dark preference, like the page around it
+      // (see the prefers-color-scheme rules in index.html).
+      darkMode: 'auto',
+    });
+    // Where the visitor is chatting from. The widget attaches it to the
+    // conversation (agents see it as "initiated from") and uses it to pick
+    // campaigns. Origin and path only: the query string is not the widget's
+    // business.
+    sendToWidget('change-url', {
+      referrerURL: window.location.origin + window.location.pathname,
+      referrerHost: window.location.host,
     });
     // The widget is the whole page, so it is always "open".
     sendToWidget('toggle-open', { isOpen: true });
@@ -156,11 +170,38 @@
   // widget hidden just because its "loaded" message was missed.
   frame.addEventListener('load', reveal);
 
-  window.setTimeout(function () {
+  var SLOW_TEXT = troubleText ? troubleText.textContent : '';
+  var OFFLINE_TEXT = 'You appear to be offline. The chat will load once you are back online.';
+
+  function showTrouble(text) {
     if (widgetReported) return;
     if (status) status.hidden = true;
+    if (troubleText) troubleText.textContent = text;
     if (trouble) trouble.hidden = false;
-  }, LOAD_TIMEOUT_MS);
+  }
+
+  var loadTimer = 0;
+
+  function loadWidget() {
+    window.clearTimeout(loadTimer);
+    loadTimer = window.setTimeout(function () {
+      showTrouble(navigator.onLine === false ? OFFLINE_TEXT : SLOW_TEXT);
+    }, LOAD_TIMEOUT_MS);
+    // Assigning src (even to the same URL) navigates the frame again.
+    frame.src = widgetUrl.href;
+  }
+
+  // A connection that drops while the widget is loading leaves the frame on
+  // the browser's error page. Say so, and try again as soon as it is back.
+  // Once the widget is up it handles reconnecting by itself.
+  window.addEventListener('offline', function () {
+    showTrouble(OFFLINE_TEXT);
+  });
+  window.addEventListener('online', function () {
+    if (widgetReported) return;
+    if (trouble) trouble.hidden = true;
+    loadWidget();
+  });
 
   var reloadButton = document.getElementById('trouble-reload');
   if (reloadButton) {
@@ -177,5 +218,5 @@
 
   var token = readToken();
   if (token) widgetUrl.searchParams.set(STORAGE_KEY, token);
-  frame.src = widgetUrl.href;
+  loadWidget();
 })();

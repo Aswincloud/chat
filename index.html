@@ -2,9 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="robots" content="noindex, nofollow" />
-    <meta name="theme-color" content="#1f2937" />
+    <meta name="theme-color" content="#f9f9fb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#17171a" media="(prefers-color-scheme: dark)" />
 
     <title>AswinCloud Support</title>
     <meta name="description" content="Chat directly with Aswin." />
@@ -14,15 +15,39 @@
     <link rel="preconnect" href="https://support.aswincloud.com" />
 
     <style>
+      /* The page around the widget follows the visitor's light/dark
+         preference, as the widget itself does (chat.js: darkMode "auto"), so
+         the loading screen does not flash a different colour first. The
+         backgrounds are the widget's own (light #f9f9fb, dark #17171a). */
+      :root {
+        --page-bg: #f9f9fb;
+        --page-fg: #1f2937;
+        --spinner-track: rgba(31, 41, 55, 0.2);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page-bg: #17171a;
+          --page-fg: #f3f4f6;
+          --spinner-track: rgba(243, 244, 246, 0.25);
+        }
+      }
       html,
       body {
         height: 100%;
         margin: 0;
         padding: 0;
-        background: #1f2937;
-        color: #f3f4f6;
+        background: var(--page-bg);
+        color: var(--page-fg);
         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         overflow: hidden;
+      }
+      /* The viewport covers the whole screen (viewport-fit=cover), and a
+         framed document cannot see the safe-area insets itself: keep the
+         widget clear of the notch and the home indicator. */
+      body {
+        box-sizing: border-box;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+          env(safe-area-inset-left);
       }
       #chat,
       noscript iframe {
@@ -64,8 +89,8 @@
       .spinner {
         width: 2.25rem;
         height: 2.25rem;
-        border: 3px solid rgba(243, 244, 246, 0.25);
-        border-top-color: #f3f4f6;
+        border: 3px solid var(--spinner-track);
+        border-top-color: var(--page-fg);
         border-radius: 50%;
         animation: spin 0.9s linear infinite;
       }
@@ -102,6 +127,7 @@
         border: 1px solid #4b5563;
         border-radius: 0.75rem;
         background: #111827;
+        color: #f3f4f6;
         box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
         font-size: 0.9375rem;
         line-height: 1.4;
@@ -156,7 +182,7 @@
     </noscript>
 
     <div id="trouble" role="alert" hidden>
-      <p>The chat is taking longer than usual to load.</p>
+      <p id="trouble-text">The chat is taking longer than usual to load.</p>
       <button type="button" id="trouble-reload">Reload</button>
       <button type="button" id="trouble-dismiss" class="quiet">Dismiss</button>
     </div>
