@@ -300,6 +300,31 @@ test.describe('replies while the tab is in the background', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     }, hidden);
 
+  // Record what the page tries to play instead of playing it (the stubbed
+  // "sound" is an empty response).
+  const recordPlayback = (page) =>
+    page.addInitScript(() => {
+      window.played = [];
+      HTMLMediaElement.prototype.play = function () {
+        window.played.push(this.src);
+        return Promise.reject(new DOMException('blocked', 'NotAllowedError'));
+      };
+    });
+  const played = (page) => page.evaluate(() => window.played);
+
+  test('play the alert sound, replies in a visible tab do not', async ({ page }) => {
+    await recordPlayback(page);
+    await page.goto('/');
+    await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+
+    await agentReplies(page);
+    await setHidden(page, true);
+    await agentReplies(page);
+    // A browser refusing to play (no interaction yet) must not break the badge.
+    await expect(page).toHaveTitle('(1) AswinCloud Support');
+    expect(await played(page)).toEqual([`${WIDGET_ORIGIN}/audio/widget/ding.mp3`]);
+  });
+
   test('are counted in the tab title until the visitor comes back', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('#chat')).toHaveClass(/is-ready/);
@@ -375,7 +400,8 @@ test.describe('what the server exposes', () => {
     const headers = (await request.get('/')).headers();
     const csp = headers['content-security-policy'];
     expect(csp).toContain("frame-ancestors 'self' https://aswincloud.com https://*.aswincloud.com;");
-    expect(csp).toContain(`frame-src ${WIDGET_ORIGIN}`);
+    expect(csp).toContain(`frame-src ${WIDGET_ORIGIN};`);
+    expect(csp).toContain(`media-src ${WIDGET_ORIGIN};`);
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("base-uri 'none'");
     expect(headers['x-content-type-options']).toBe('nosniff');

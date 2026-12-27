@@ -15,7 +15,8 @@
  *  - show a loading indicator until the widget is up, and a "Reload" prompt
  *    if it never reports in (trying again by itself when a dropped
  *    connection comes back);
- *  - show the unread message count in the tab title.
+ *  - show the unread message count in the tab title, and play the widget's
+ *    alert sound for replies that arrive while the tab is in the background.
  *
  * Messages are only accepted from the widget's own origin and frame.
  */
@@ -125,6 +126,25 @@
     updateTitle();
   }
 
+  // Chatwoot's own alert tone, served by the Chatwoot instance. The SDK plays
+  // it for every reply; here it is kept for replies the visitor cannot see
+  // (tab in the background). Browsers only allow it once the visitor has
+  // interacted with the chat; until then, or if the file cannot be played,
+  // the tab title is the only signal.
+  var ALERT_SOUND_URL = new URL('/audio/widget/ding.mp3', widgetUrl.origin).href;
+  var alertSound = null;
+
+  function playAlertSound() {
+    try {
+      if (!alertSound) alertSound = new Audio(ALERT_SOUND_URL);
+      alertSound.currentTime = 0;
+      var playing = alertSound.play();
+      if (playing && typeof playing.catch === 'function') playing.catch(function () {});
+    } catch (e) {
+      /* no sound; the tab title still shows the reply */
+    }
+  }
+
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) missedWhileHidden = 0;
     updateTitle();
@@ -159,6 +179,7 @@
         if (document.hidden) {
           missedWhileHidden += 1;
           updateTitle();
+          playAlertSound();
         }
         break;
       default:

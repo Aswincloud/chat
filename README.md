@@ -15,7 +15,7 @@ Pushes to `main` auto-deploy. There is no build step.
 | File | Purpose |
 | --- | --- |
 | `index.html` | The page: loading indicator plus the widget iframe. |
-| `chat.js` | Remembers the visitor's conversation between visits, drives the loading / "taking too long" states and shows the unread count in the tab title. |
+| `chat.js` | Remembers the visitor's conversation between visits, drives the loading / "taking too long" states, shows the unread count in the tab title and plays Chatwoot's alert tone for replies that arrive while the tab is in the background. |
 | `404.html` | Served for unknown paths. |
 | `_headers` | Security headers for every response (not served itself). |
 
