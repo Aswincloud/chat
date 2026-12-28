@@ -15,3 +15,21 @@ updates:
     groups:
       github-actions-minor:
         update-types: ["minor", "patch"]
+
+  # Dev tooling only (wrangler, Playwright): the site itself has no
+  # dependencies. Majors are left ungrouped so they get their own PR.
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    labels:
+      - dependencies
+      - javascript
+    groups:
+      npm-minor:
+        update-types: ["minor", "patch"]

@@ -60,6 +60,18 @@ const test = base.extend({
   },
 });
 
+// The messages the page has posted to the (stubbed) widget, parsed.
+const receivedByWidget = async (page, count) => {
+  await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+  const widget = page.frames().find((f) => f.url().startsWith(`${WIDGET_ORIGIN}/widget`));
+  expect(widget).toBeTruthy();
+  await expect.poll(() => widget.evaluate(() => window.received.length)).toBe(count);
+  return (await widget.evaluate(() => window.received)).map((data) => {
+    expect(data.startsWith('chatwoot-widget:')).toBe(true);
+    return JSON.parse(data.slice('chatwoot-widget:'.length));
+  });
+};
+
 const savedToken = (page) => page.evaluate(() => localStorage.getItem('cw_conversation'));
 
 test('page loads with 200 and the right title', async ({ page }) => {
@@ -125,6 +137,7 @@ test.describe('loading state', () => {
       await page.clock.fastForward(20_000);
       await expect(page.locator('#trouble')).toBeVisible();
       await expect(page.locator('#status')).toBeHidden();
+      await expect(page.locator('#trouble')).toContainText(/taking longer than usual/i);
       await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
 
       await page.getByRole('button', { name: 'Dismiss' }).click();
@@ -135,18 +148,78 @@ test.describe('loading state', () => {
 
 test('the page completes the widget start-up handshake', async ({ page }) => {
   await page.goto('/');
-  await expect(page.locator('#chat')).toHaveClass(/is-ready/);
-  const widget = page.frames().find((f) => f.url().startsWith(`${WIDGET_ORIGIN}/widget`));
-  expect(widget).toBeTruthy();
-
   // Without "config-set" the real widget never loads earlier messages.
-  await expect.poll(() => widget.evaluate(() => window.received.length)).toBe(2);
-  const received = (await widget.evaluate(() => window.received)).map((data) => {
-    expect(data.startsWith('chatwoot-widget:')).toBe(true);
-    return JSON.parse(data.slice('chatwoot-widget:'.length));
+  const received = await receivedByWidget(page, 3);
+  expect(received[0]).toMatchObject({
+    event: 'config-set',
+    hideMessageBubble: false,
+    showPopoutButton: false,
+    darkMode: 'auto',
   });
-  expect(received[0]).toMatchObject({ event: 'config-set', hideMessageBubble: false, showPopoutButton: false });
-  expect(received[1]).toEqual({ event: 'toggle-open', isOpen: true });
+  expect(received[1].event).toBe('change-url');
+  expect(received[2]).toEqual({ event: 'toggle-open', isOpen: true });
+});
+
+test('the widget is told which page the visitor is on, without the query string', async ({ page, baseURL }) => {
+  await page.goto('/?utm_source=test&ref=somewhere#section');
+  const received = await receivedByWidget(page, 3);
+  const { origin, host } = new URL(baseURL);
+  expect(received[1]).toEqual({ event: 'change-url', referrerURL: `${origin}/`, referrerHost: host });
+});
+
+test.describe('colour scheme', () => {
+  // The widget's own backgrounds, so the loading screen does not flash.
+  for (const [colorScheme, background] of [
+    ['light', 'rgb(249, 249, 251)'],
+    ['dark', 'rgb(23, 23, 26)'],
+  ]) {
+    test.describe(colorScheme, () => {
+      test.use({ colorScheme });
+
+      test(`the page around the widget is ${colorScheme}`, async ({ page }) => {
+        await page.goto('/');
+        expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe(background);
+      });
+    });
+  }
+});
+
+test.describe('connection trouble while the widget is loading', () => {
+  test.use({ widget: { messages: [] } });
+
+  const widgetLoads = (external) => external.filter((u) => u.startsWith(`${WIDGET_ORIGIN}/widget`)).length;
+
+  test('says the visitor is offline, and loads the widget once back online', async ({ page, external, widget }) => {
+    await page.goto('/');
+    await expect.poll(() => widgetLoads(external)).toBe(1);
+    await expect(page.locator('#trouble')).toBeHidden();
+
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await expect(page.locator('#trouble')).toBeVisible();
+    await expect(page.locator('#trouble')).toContainText(/offline/i);
+    await expect(page.locator('#status')).toBeHidden();
+
+    // The connection is back: this time the widget answers.
+    widget.messages.push(loaded());
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect.poll(() => widgetLoads(external)).toBe(2);
+    await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+    await expect(page.locator('#trouble')).toBeHidden();
+    await expect.poll(() => savedToken(page)).toBe(TOKEN);
+  });
+});
+
+test.describe('connection blips once the widget is up', () => {
+  test('do not reload the widget or show a prompt', async ({ page, external }) => {
+    await page.goto('/');
+    await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event('offline'));
+      window.dispatchEvent(new Event('online'));
+    });
+    await expect(page.locator('#trouble')).toBeHidden();
+    expect(external.filter((u) => u.startsWith(`${WIDGET_ORIGIN}/widget`))).toHaveLength(1);
+  });
 });
 
 test.describe('returning visitors', () => {
@@ -227,6 +300,31 @@ test.describe('replies while the tab is in the background', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     }, hidden);
 
+  // Record what the page tries to play instead of playing it (the stubbed
+  // "sound" is an empty response).
+  const recordPlayback = (page) =>
+    page.addInitScript(() => {
+      window.played = [];
+      HTMLMediaElement.prototype.play = function () {
+        window.played.push(this.src);
+        return Promise.reject(new DOMException('blocked', 'NotAllowedError'));
+      };
+    });
+  const played = (page) => page.evaluate(() => window.played);
+
+  test('play the alert sound, replies in a visible tab do not', async ({ page }) => {
+    await recordPlayback(page);
+    await page.goto('/');
+    await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+
+    await agentReplies(page);
+    await setHidden(page, true);
+    await agentReplies(page);
+    // A browser refusing to play (no interaction yet) must not break the badge.
+    await expect(page).toHaveTitle('(1) AswinCloud Support');
+    expect(await played(page)).toEqual([`${WIDGET_ORIGIN}/audio/widget/ding.mp3`]);
+  });
+
   test('are counted in the tab title until the visitor comes back', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('#chat')).toHaveClass(/is-ready/);
@@ -302,7 +400,8 @@ test.describe('what the server exposes', () => {
     const headers = (await request.get('/')).headers();
     const csp = headers['content-security-policy'];
     expect(csp).toContain("frame-ancestors 'self' https://aswincloud.com https://*.aswincloud.com;");
-    expect(csp).toContain(`frame-src ${WIDGET_ORIGIN}`);
+    expect(csp).toContain(`frame-src ${WIDGET_ORIGIN};`);
+    expect(csp).toContain(`media-src ${WIDGET_ORIGIN};`);
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("base-uri 'none'");
     expect(headers['x-content-type-options']).toBe('nosniff');

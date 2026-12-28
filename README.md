@@ -15,7 +15,7 @@ Pushes to `main` auto-deploy. There is no build step.
 | File | Purpose |
 | --- | --- |
 | `index.html` | The page: loading indicator plus the widget iframe. |
-| `chat.js` | Remembers the visitor's conversation between visits, drives the loading / "taking too long" states and shows the unread count in the tab title. |
+| `chat.js` | Remembers the visitor's conversation between visits, drives the loading / "taking too long" states, shows the unread count in the tab title and plays Chatwoot's alert tone for replies that arrive while the tab is in the background. |
 | `404.html` | Served for unknown paths. |
 | `_headers` | Security headers for every response (not served itself). |
 
@@ -32,10 +32,22 @@ The widget is iframed directly rather than through Chatwoot's SDK, so
   then waits for a `config-set` message from its embedder before it loads the
   visitor's earlier messages and the agents' availability. `chat.js` sends it
   (and `toggle-open`, since the chat is always open here).
+- **Page context.** It tells the widget which page the visitor is on
+  (`change-url`, origin and path only). Agents see it on the conversation as
+  "initiated from", and Chatwoot campaigns that target this URL can run.
 - **Returning visitors.** It stores the conversation token the widget
   announces (in `localStorage`, key `cw_conversation`) and passes it back on
   the next visit. Without it every page load would start a new, empty
   conversation.
+
+### Light and dark
+
+The widget follows the visitor's light/dark preference (`darkMode: 'auto'` in
+`chat.js`). The page around it (loading screen, safe-area padding, browser
+`theme-color`) uses the widget's own background colours so nothing flashes
+while it loads; if a Chatwoot upgrade changes them, update `--page-bg` in
+`index.html` and `404.html`. To force one look, set `darkMode` to `'light'`
+or `'dark'` and make the page colours match.
 
 ## Development
 
