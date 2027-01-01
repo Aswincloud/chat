@@ -32,24 +32,33 @@ const test = base.extend({
   // (Wrapped in an object: Playwright reads a bare [a, b] array as a tuple.)
   widget: [{ messages: [loaded()] }, { option: true }],
   external: async ({}, use) => { await use([]); },
-  page: async ({ page, baseURL, external, widget }, use) => {
+  // Same-origin paths a test makes fail on purpose.
+  broken: [[], { option: true }],
+  page: async ({ page, baseURL, external, widget, broken }, use) => {
     const origin = new URL(baseURL).origin;
     const isLocal = (url) => url.startsWith(`${origin}/`);
     const problems = [];
 
     await page.route('**/*', (route) => {
       const req = route.request();
-      if (isLocal(req.url())) return route.continue();
+      if (isLocal(req.url())) {
+        return broken.includes(new URL(req.url()).pathname) ? route.abort() : route.continue();
+      }
       external.push(req.url());
       if (req.resourceType() === 'document') {
         return route.fulfill({ status: 200, contentType: 'text/html', body: widgetStub(widget.messages) });
       }
       return route.fulfill({ status: 204, body: '' });
     });
-    page.on('console', (m) => { if (m.type() === 'error') problems.push(`console.error: ${m.text()}`); });
+    page.on('console', (m) => {
+      if (m.type() !== 'error') return;
+      // The browser's own report of a request a test broke on purpose.
+      if (broken.length && m.text().startsWith('Failed to load resource')) return;
+      problems.push(`console.error: ${m.text()}`);
+    });
     page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
     page.on('requestfailed', (r) => {
-      if (isLocal(r.url())) problems.push(`request failed: ${r.url()} (${r.failure()?.errorText})`);
+      if (isLocal(r.url()) && !broken.includes(new URL(r.url()).pathname)) problems.push(`request failed: ${r.url()} (${r.failure()?.errorText})`);
     });
     page.on('response', (r) => {
       if (isLocal(r.url()) && r.status() >= 400) problems.push(`HTTP ${r.status()}: ${r.url()}`);
@@ -410,6 +419,19 @@ test.describe('replies while the tab is in the background', () => {
 
     await setHidden(page, false);
     await expect(page).toHaveTitle('AswinCloud Support');
+  });
+});
+
+test.describe('when chat.js cannot be fetched', () => {
+  test.use({ broken: ['/chat.js'] });
+
+  test('the widget is still shown, without a never-ending loading indicator', async ({ page }) => {
+    // Chromium logs the failed script as a console error; that one is expected.
+    const resp = await page.goto('/');
+    expect(resp?.status()).toBe(200);
+    await expect(page.locator('#chat')).toHaveAttribute('src', WIDGET_SRC);
+    await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+    await expect(page.locator('#status')).toBeHidden();
   });
 });
 

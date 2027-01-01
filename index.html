@@ -214,6 +214,11 @@
       <button type="button" id="trouble-dismiss" class="quiet">Dismiss</button>
     </div>
 
-    <script src="/chat.js"></script>
+    <!-- If chat.js itself cannot be fetched, still show the widget (without
+         the extras) rather than a loading indicator that never ends. -->
+    <script
+      src="/chat.js"
+      onerror="var f = document.getElementById('chat'); f.src = f.dataset.src; f.classList.add('is-ready'); document.getElementById('status').hidden = true;"
+    ></script>
   </body>
 </html>
