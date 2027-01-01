@@ -39,6 +39,11 @@ The widget is iframed directly rather than through Chatwoot's SDK, so
   announces (in `localStorage`, key `cw_conversation`) and passes it back on
   the next visit. Without it every page load would start a new, empty
   conversation.
+- **Back into the conversation.** A visitor who comes back with a saved
+  conversation is taken straight to it instead of the widget's home screen.
+  The widget has no "history loaded" signal, so `chat.js` repeats
+  `toggle-open` a few times over the first seconds and stops as soon as the
+  visitor clicks or tabs into the widget.
 
 ### Light and dark
 
@@ -59,3 +64,9 @@ npm run test:e2e   # Playwright smoke tests against a local `wrangler dev`
 
 The tests are hermetic: every request that is not for the local server
 (including the Chatwoot widget) is answered by a stub.
+
+`package.json` has an `overrides` entry for `ws`: wrangler's local server
+(miniflare) pins an exact `ws` version that has a published advisory, and the
+override moves it to the patched release. It only affects local development
+and CI; remove it once wrangler ships a fixed `ws` itself (`npm audit` stays
+clean without it).

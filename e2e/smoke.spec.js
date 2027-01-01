@@ -32,24 +32,33 @@ const test = base.extend({
   // (Wrapped in an object: Playwright reads a bare [a, b] array as a tuple.)
   widget: [{ messages: [loaded()] }, { option: true }],
   external: async ({}, use) => { await use([]); },
-  page: async ({ page, baseURL, external, widget }, use) => {
+  // Same-origin paths a test makes fail on purpose.
+  broken: [[], { option: true }],
+  page: async ({ page, baseURL, external, widget, broken }, use) => {
     const origin = new URL(baseURL).origin;
     const isLocal = (url) => url.startsWith(`${origin}/`);
     const problems = [];
 
     await page.route('**/*', (route) => {
       const req = route.request();
-      if (isLocal(req.url())) return route.continue();
+      if (isLocal(req.url())) {
+        return broken.includes(new URL(req.url()).pathname) ? route.abort() : route.continue();
+      }
       external.push(req.url());
       if (req.resourceType() === 'document') {
         return route.fulfill({ status: 200, contentType: 'text/html', body: widgetStub(widget.messages) });
       }
       return route.fulfill({ status: 204, body: '' });
     });
-    page.on('console', (m) => { if (m.type() === 'error') problems.push(`console.error: ${m.text()}`); });
+    page.on('console', (m) => {
+      if (m.type() !== 'error') return;
+      // The browser's own report of a request a test broke on purpose.
+      if (broken.length && m.text().startsWith('Failed to load resource')) return;
+      problems.push(`console.error: ${m.text()}`);
+    });
     page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
     page.on('requestfailed', (r) => {
-      if (isLocal(r.url())) problems.push(`request failed: ${r.url()} (${r.failure()?.errorText})`);
+      if (isLocal(r.url()) && !broken.includes(new URL(r.url()).pathname)) problems.push(`request failed: ${r.url()} (${r.failure()?.errorText})`);
     });
     page.on('response', (r) => {
       if (isLocal(r.url()) && r.status() >= 400) problems.push(`HTTP ${r.status()}: ${r.url()}`);
@@ -79,6 +88,15 @@ test('page loads with 200 and the right title', async ({ page }) => {
   expect(resp?.status()).toBe(200);
   await expect(page).toHaveTitle('AswinCloud Support');
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+});
+
+test('the page describes itself for link previews', async ({ page }) => {
+  await page.goto('/');
+  const og = (name) => page.locator(`meta[property="og:${name}"]`);
+  await expect(og('title')).toHaveAttribute('content', 'AswinCloud Support');
+  await expect(og('description')).toHaveAttribute('content', /chat/i);
+  await expect(og('url')).toHaveAttribute('content', 'https://chat.aswincloud.com/');
+  await expect(og('image')).toHaveAttribute('content', /^https:\/\/www\.aswincloud\.com\//);
 });
 
 test('chat iframe points at the Chatwoot widget and fills the viewport', async ({ page, external }) => {
@@ -124,6 +142,15 @@ test.describe('loading state', () => {
     await expect(page.locator('#trouble')).toBeHidden();
   });
 
+  test('a widget that has reported in is never followed by a reload prompt', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/');
+    await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+    await expect(page.locator('#status')).toBeHidden();
+    await page.clock.fastForward(60_000);
+    await expect(page.locator('#trouble')).toBeHidden();
+  });
+
   test.describe('when the widget never reports in', () => {
     test.use({ widget: { messages: [] } });
 
@@ -142,6 +169,19 @@ test.describe('loading state', () => {
 
       await page.getByRole('button', { name: 'Dismiss' }).click();
       await expect(page.locator('#trouble')).toBeHidden();
+    });
+
+    // What loaded is then not the widget (an error page, say): no reason to
+    // make the visitor wait out the full timeout.
+    test('the reload prompt comes sooner once the frame has finished loading', async ({ page }) => {
+      await page.clock.install();
+      await page.goto('/');
+      await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+      await expect(page.locator('#trouble')).toBeHidden();
+
+      await page.clock.fastForward(6_000);
+      await expect(page.locator('#trouble')).toBeVisible();
+      await expect(page.locator('#trouble')).toContainText(/taking longer than usual/i);
     });
   });
 });
@@ -233,6 +273,45 @@ test.describe('returning visitors', () => {
     expect(url.origin + url.pathname).toBe(`${WIDGET_ORIGIN}/widget`);
     expect(url.searchParams.get('website_token')).toBe(new URL(WIDGET_SRC).searchParams.get('website_token'));
     expect(url.searchParams.get('cw_conversation')).toBe(TOKEN);
+  });
+
+  test.describe('resuming the conversation', () => {
+    const toggleOpen = { event: 'toggle-open', isOpen: true };
+    const returning = (page) => page.addInitScript((token) => localStorage.setItem('cw_conversation', token), TOKEN);
+
+    // The widget only jumps into the conversation on "toggle-open" once the
+    // earlier messages are in, so the page repeats it while they load.
+    test('a returning visitor is taken back into their conversation', async ({ page }) => {
+      await page.clock.install();
+      await returning(page);
+      await page.goto('/');
+      await receivedByWidget(page, 3);
+      await page.clock.fastForward(10_000);
+      const received = await receivedByWidget(page, 8);
+      expect(received.slice(3)).toEqual(Array(5).fill(toggleOpen));
+    });
+
+    test('stops once the visitor starts using the widget', async ({ page }) => {
+      await page.clock.install();
+      await returning(page);
+      await page.goto('/');
+      await receivedByWidget(page, 3);
+      await page.frameLocator('#chat').locator('html').click();
+      await page.clock.fastForward(10_000);
+      await page.clock.resume();
+      await page.waitForTimeout(200);
+      await receivedByWidget(page, 3);
+    });
+
+    test('a first-time visitor is left on the home screen', async ({ page }) => {
+      await page.clock.install();
+      await page.goto('/');
+      await receivedByWidget(page, 3);
+      await page.clock.fastForward(10_000);
+      await page.clock.resume();
+      await page.waitForTimeout(200);
+      await receivedByWidget(page, 3);
+    });
   });
 
   test.describe('token refresh', () => {
@@ -343,12 +422,36 @@ test.describe('replies while the tab is in the background', () => {
   });
 });
 
+test.describe('when chat.js cannot be fetched', () => {
+  test.use({ broken: ['/chat.js'] });
+
+  test('the widget is still shown, without a never-ending loading indicator', async ({ page }) => {
+    // Chromium logs the failed script as a console error; that one is expected.
+    const resp = await page.goto('/');
+    expect(resp?.status()).toBe(200);
+    await expect(page.locator('#chat')).toHaveAttribute('src', WIDGET_SRC);
+    await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+    await expect(page.locator('#status')).toBeHidden();
+  });
+});
+
 test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
 
   test('the widget is still embedded', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('noscript iframe')).toHaveAttribute('src', WIDGET_SRC);
+  });
+
+  // The script-driven frame and the loading indicator must not take up the
+  // screen (they used to push the fallback below the fold).
+  test('the fallback widget fills the viewport, with no loading indicator', async ({ page }) => {
+    await page.goto('/');
+    const box = await page.locator('noscript iframe').boundingBox();
+    const vp = page.viewportSize();
+    expect(box).toMatchObject({ x: 0, y: 0, width: vp.width, height: vp.height });
+    await expect(page.locator('#status')).toBeHidden();
+    await expect(page.locator('#chat')).toBeHidden();
   });
 });
 
