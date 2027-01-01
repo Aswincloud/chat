@@ -10,6 +10,8 @@
  *    the visitor's earlier messages or the agents' availability;
  *  - remember the visitor's conversation token and hand it back on the next
  *    visit, so reloading the page does not start a brand-new conversation;
+ *  - take a returning visitor straight back into their conversation rather
+ *    than to the widget's home screen;
  *  - tell the widget which page the visitor is on, so agents see where a
  *    conversation was started and URL-based campaigns can run;
  *  - show a loading indicator until the widget is up, and a "Reload" prompt
@@ -66,6 +68,9 @@
     }
   }
 
+  // The conversation this visitor came back with, if any.
+  var savedToken = readToken();
+
   function reveal() {
     frame.classList.add('is-ready');
   }
@@ -111,6 +116,39 @@
     // The widget is the whole page, so it is always "open".
     sendToWidget('toggle-open', { isOpen: true });
   }
+
+  // A returning visitor should land back in their conversation, as they do
+  // when they open the chat through Chatwoot's SDK. The widget only goes
+  // there on "toggle-open" if the earlier messages have arrived by then, and
+  // it does not say when they have, so the message is repeated a few times
+  // while they load. (With nothing to resume it does nothing.) The repeats
+  // stop as soon as the visitor starts using the widget, so that going back
+  // to its home screen is not undone.
+  var RESUME_DELAYS_MS = [400, 1000, 2000, 4000, 8000];
+  var resumeTimers = [];
+
+  function stopResuming() {
+    resumeTimers.forEach(function (timer) {
+      window.clearTimeout(timer);
+    });
+    resumeTimers = [];
+  }
+
+  function resumeConversation() {
+    stopResuming();
+    RESUME_DELAYS_MS.forEach(function (delay) {
+      resumeTimers.push(
+        window.setTimeout(function () {
+          sendToWidget('toggle-open', { isOpen: true });
+        }, delay)
+      );
+    });
+  }
+
+  // Focus moving into the frame (a click or a Tab) blurs this window.
+  window.addEventListener('blur', function () {
+    if (document.activeElement === frame) stopResuming();
+  });
 
   // Tab-title badge, e.g. "(2) AswinCloud Support". Two sources:
   //  - the widget's own unread count (replies not yet opened), and
@@ -171,6 +209,7 @@
       case 'loaded':
         if (message.config) saveToken(message.config.authToken);
         configureWidget();
+        if (savedToken) resumeConversation();
         widgetIsUp();
         break;
       case 'setAuthCookie':
@@ -266,7 +305,6 @@
     });
   }
 
-  var token = readToken();
-  if (token) widgetUrl.searchParams.set(STORAGE_KEY, token);
+  if (savedToken) widgetUrl.searchParams.set(STORAGE_KEY, savedToken);
   loadWidget();
 })();

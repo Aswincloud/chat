@@ -39,6 +39,11 @@ The widget is iframed directly rather than through Chatwoot's SDK, so
   announces (in `localStorage`, key `cw_conversation`) and passes it back on
   the next visit. Without it every page load would start a new, empty
   conversation.
+- **Back into the conversation.** A visitor who comes back with a saved
+  conversation is taken straight to it instead of the widget's home screen.
+  The widget has no "history loaded" signal, so `chat.js` repeats
+  `toggle-open` a few times over the first seconds and stops as soon as the
+  visitor clicks or tabs into the widget.
 
 ### Light and dark
 

@@ -266,6 +266,45 @@ test.describe('returning visitors', () => {
     expect(url.searchParams.get('cw_conversation')).toBe(TOKEN);
   });
 
+  test.describe('resuming the conversation', () => {
+    const toggleOpen = { event: 'toggle-open', isOpen: true };
+    const returning = (page) => page.addInitScript((token) => localStorage.setItem('cw_conversation', token), TOKEN);
+
+    // The widget only jumps into the conversation on "toggle-open" once the
+    // earlier messages are in, so the page repeats it while they load.
+    test('a returning visitor is taken back into their conversation', async ({ page }) => {
+      await page.clock.install();
+      await returning(page);
+      await page.goto('/');
+      await receivedByWidget(page, 3);
+      await page.clock.fastForward(10_000);
+      const received = await receivedByWidget(page, 8);
+      expect(received.slice(3)).toEqual(Array(5).fill(toggleOpen));
+    });
+
+    test('stops once the visitor starts using the widget', async ({ page }) => {
+      await page.clock.install();
+      await returning(page);
+      await page.goto('/');
+      await receivedByWidget(page, 3);
+      await page.frameLocator('#chat').locator('html').click();
+      await page.clock.fastForward(10_000);
+      await page.clock.resume();
+      await page.waitForTimeout(200);
+      await receivedByWidget(page, 3);
+    });
+
+    test('a first-time visitor is left on the home screen', async ({ page }) => {
+      await page.clock.install();
+      await page.goto('/');
+      await receivedByWidget(page, 3);
+      await page.clock.fastForward(10_000);
+      await page.clock.resume();
+      await page.waitForTimeout(200);
+      await receivedByWidget(page, 3);
+    });
+  });
+
   test.describe('token refresh', () => {
     test.use({
       widget: { messages: [loaded(), { event: 'setAuthCookie', data: { widgetAuthToken: TOKEN_2 } }] },
