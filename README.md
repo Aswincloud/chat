@@ -59,3 +59,9 @@ npm run test:e2e   # Playwright smoke tests against a local `wrangler dev`
 
 The tests are hermetic: every request that is not for the local server
 (including the Chatwoot widget) is answered by a stub.
+
+`package.json` has an `overrides` entry for `ws`: wrangler's local server
+(miniflare) pins an exact `ws` version that has a published advisory, and the
+override moves it to the patched release. It only affects local development
+and CI; remove it once wrangler ships a fixed `ws` itself (`npm audit` stays
+clean without it).
