@@ -26,6 +26,10 @@
   var STORAGE_KEY = 'cw_conversation';
   var MESSAGE_PREFIX = 'chatwoot-widget:';
   var LOAD_TIMEOUT_MS = 15000;
+  // The widget reports in as soon as its document has loaded. If the frame
+  // finished loading and this long has passed without a word, what loaded is
+  // not the widget (an error page, most likely).
+  var REPORT_GRACE_MS = 5000;
 
   var frame = document.getElementById('chat');
   var status = document.getElementById('status');
@@ -69,6 +73,7 @@
   function widgetIsUp() {
     widgetReported = true;
     reveal();
+    window.clearTimeout(loadTimer);
     if (status) status.hidden = true;
     if (trouble) trouble.hidden = true;
   }
@@ -187,10 +192,6 @@
     }
   });
 
-  // Whatever the iframe ended up loading, show it: never keep a working
-  // widget hidden just because its "loaded" message was missed.
-  frame.addEventListener('load', reveal);
-
   var SLOW_TEXT = troubleText ? troubleText.textContent : '';
   var OFFLINE_TEXT = 'You appear to be offline. The chat will load once you are back online.';
 
@@ -203,11 +204,40 @@
 
   var loadTimer = 0;
 
-  function loadWidget() {
+  function expectWidgetWithin(ms) {
     window.clearTimeout(loadTimer);
     loadTimer = window.setTimeout(function () {
       showTrouble(navigator.onLine === false ? OFFLINE_TEXT : SLOW_TEXT);
-    }, LOAD_TIMEOUT_MS);
+    }, ms);
+  }
+
+  // Some browsers fire "load" for the empty document an iframe starts with.
+  // That one is readable from here; the widget (or an error page) is not.
+  function frameIsBlank() {
+    try {
+      return frame.contentWindow.location.href === 'about:blank';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  frame.addEventListener('load', function () {
+    if (frameIsBlank()) return;
+    // Whatever the iframe ended up loading, show it: never keep a working
+    // widget hidden just because its "loaded" message was missed.
+    reveal();
+    // The document is in, so the widget should report any moment now. Do
+    // not leave the visitor looking at an error page for the full timeout.
+    if (!widgetReported) expectWidgetWithin(REPORT_GRACE_MS);
+  });
+
+  function loadWidget() {
+    // Back to the loading state (this may be a second attempt, with a
+    // browser error page from the first one still in the frame).
+    frame.classList.remove('is-ready');
+    if (trouble) trouble.hidden = true;
+    if (status) status.hidden = false;
+    expectWidgetWithin(LOAD_TIMEOUT_MS);
     // Assigning src (even to the same URL) navigates the frame again.
     frame.src = widgetUrl.href;
   }
@@ -220,7 +250,6 @@
   });
   window.addEventListener('online', function () {
     if (widgetReported) return;
-    if (trouble) trouble.hidden = true;
     loadWidget();
   });
 

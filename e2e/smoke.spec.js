@@ -81,6 +81,15 @@ test('page loads with 200 and the right title', async ({ page }) => {
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
 });
 
+test('the page describes itself for link previews', async ({ page }) => {
+  await page.goto('/');
+  const og = (name) => page.locator(`meta[property="og:${name}"]`);
+  await expect(og('title')).toHaveAttribute('content', 'AswinCloud Support');
+  await expect(og('description')).toHaveAttribute('content', /chat/i);
+  await expect(og('url')).toHaveAttribute('content', 'https://chat.aswincloud.com/');
+  await expect(og('image')).toHaveAttribute('content', /^https:\/\/www\.aswincloud\.com\//);
+});
+
 test('chat iframe points at the Chatwoot widget and fills the viewport', async ({ page, external }) => {
   await page.goto('/');
   const frame = page.locator('#chat');
@@ -124,6 +133,15 @@ test.describe('loading state', () => {
     await expect(page.locator('#trouble')).toBeHidden();
   });
 
+  test('a widget that has reported in is never followed by a reload prompt', async ({ page }) => {
+    await page.clock.install();
+    await page.goto('/');
+    await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+    await expect(page.locator('#status')).toBeHidden();
+    await page.clock.fastForward(60_000);
+    await expect(page.locator('#trouble')).toBeHidden();
+  });
+
   test.describe('when the widget never reports in', () => {
     test.use({ widget: { messages: [] } });
 
@@ -142,6 +160,19 @@ test.describe('loading state', () => {
 
       await page.getByRole('button', { name: 'Dismiss' }).click();
       await expect(page.locator('#trouble')).toBeHidden();
+    });
+
+    // What loaded is then not the widget (an error page, say): no reason to
+    // make the visitor wait out the full timeout.
+    test('the reload prompt comes sooner once the frame has finished loading', async ({ page }) => {
+      await page.clock.install();
+      await page.goto('/');
+      await expect(page.locator('#chat')).toHaveClass(/is-ready/);
+      await expect(page.locator('#trouble')).toBeHidden();
+
+      await page.clock.fastForward(6_000);
+      await expect(page.locator('#trouble')).toBeVisible();
+      await expect(page.locator('#trouble')).toContainText(/taking longer than usual/i);
     });
   });
 });
@@ -349,6 +380,17 @@ test.describe('without JavaScript', () => {
   test('the widget is still embedded', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('noscript iframe')).toHaveAttribute('src', WIDGET_SRC);
+  });
+
+  // The script-driven frame and the loading indicator must not take up the
+  // screen (they used to push the fallback below the fold).
+  test('the fallback widget fills the viewport, with no loading indicator', async ({ page }) => {
+    await page.goto('/');
+    const box = await page.locator('noscript iframe').boundingBox();
+    const vp = page.viewportSize();
+    expect(box).toMatchObject({ x: 0, y: 0, width: vp.width, height: vp.height });
+    await expect(page.locator('#status')).toBeHidden();
+    await expect(page.locator('#chat')).toBeHidden();
   });
 });
 

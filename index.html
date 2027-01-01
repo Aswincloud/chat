@@ -10,8 +10,24 @@
     <title>AswinCloud Support</title>
     <meta name="description" content="Chat directly with Aswin." />
 
+    <!-- Link previews: this address gets shared in messengers, which read
+         these even though the page is noindex. The card image is the main
+         site's. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="AswinCloud" />
+    <meta property="og:title" content="AswinCloud Support" />
+    <meta property="og:description" content="Chat directly with Aswin." />
+    <meta property="og:url" content="https://chat.aswincloud.com/" />
+    <meta property="og:image" content="https://www.aswincloud.com/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="AswinCloud" />
+    <meta name="twitter:card" content="summary_large_image" />
+
     <link rel="canonical" href="https://chat.aswincloud.com/" />
     <link rel="icon" type="image/svg+xml" href="https://www.aswincloud.com/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="https://www.aswincloud.com/apple-touch-icon.png" />
     <link rel="preconnect" href="https://support.aswincloud.com" />
 
     <style>
@@ -159,6 +175,17 @@
         outline-offset: 2px;
       }
     </style>
+    <!-- Without JavaScript the <noscript> iframe below is the chat: take the
+         script-driven frame (which never gets a src) and the loading
+         indicator out of the way, or they fill the screen instead. -->
+    <noscript>
+      <style>
+        #chat,
+        #status {
+          display: none;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
     <div id="status" role="status">
